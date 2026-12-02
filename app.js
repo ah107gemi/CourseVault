@@ -64,6 +64,7 @@ const SAMPLE_COURSES = [
     category: 'General',
     status: 'In Progress',
     notes: 'Jeremy\'s IT Lab. Complete 200-301 syllabus with packet tracer labs and Anki flashcards.',
+    isDownloaded: false,
     lectures: [
       { id: 'lec-1', title: 'Day 1 - Network Devices & Topology Architecture', completed: true, linkUrl: 'https://github.com/jeremy-ccna', notes: 'Core router and switch definitions.' },
       { id: 'lec-2', title: 'Day 2 - Interfaces, Cables, and Fiber Optics', completed: true, linkUrl: '', notes: 'Single-mode vs multimode fiber.' },
@@ -85,6 +86,7 @@ const SAMPLE_COURSES = [
     category: 'Python',
     status: 'Completed',
     notes: 'Great 6-hour foundations on variables, loops, classes, and PyCharm setup.',
+    isDownloaded: false,
     lectures: [
       { id: 'lec-201', title: '01 - Variables, Input & Type Conversion', completed: true, linkUrl: '', notes: 'Syntax fundamentals.' },
       { id: 'lec-202', title: '02 - Strings, Math & Logical Operators', completed: true, linkUrl: '', notes: 'String indexing and methods.' },
@@ -106,6 +108,7 @@ const SAMPLE_COURSES = [
     category: 'AI & Data',
     status: 'Want to Learn',
     notes: 'Multi-agent systems, function calling, and local LLM orchestration.',
+    isDownloaded: false,
     lectures: [
       { id: 'lec-301', title: '01 - LangGraph Setup and Agent Loop', completed: false, linkUrl: 'https://github.com/langchain-ai', notes: 'State graph architecture.' },
       { id: 'lec-302', title: '02 - Tool Calling & Structured Outputs', completed: false, linkUrl: '', notes: 'Pydantic integration.' }
@@ -295,6 +298,7 @@ class CourseVaultApp {
       const customCover = (course.customThumbnailUrl || course.customCoverUrl || '').trim();
       const sectionId = course.sectionId || 'courses';
       const lectures = Array.isArray(course.lectures) ? course.lectures : [];
+      const isDownloaded = Boolean(course.isDownloaded);
 
       let thumb = '';
       if (customCover) {
@@ -305,7 +309,7 @@ class CourseVaultApp {
         thumb = this.generatePlaylistCoverSvg(course.title, course.category);
       }
 
-      if (course.sectionId !== sectionId || !Array.isArray(course.lectures) || course.thumbnailUrl !== thumb) {
+      if (course.sectionId !== sectionId || !Array.isArray(course.lectures) || course.thumbnailUrl !== thumb || typeof course.isDownloaded !== 'boolean') {
         hasChanges = true;
       }
 
@@ -316,6 +320,7 @@ class CourseVaultApp {
         playlistId: playlistId,
         thumbnailUrl: thumb,
         customThumbnailUrl: customCover,
+        isDownloaded: isDownloaded,
         lectures: lectures
       };
     });
@@ -1279,6 +1284,8 @@ class CourseVaultApp {
     this.courseTitleInput = document.getElementById('courseTitleInput');
     this.courseUrlInput = document.getElementById('courseUrlInput');
     this.courseCategorySelect = document.getElementById('courseCategorySelect');
+    this.courseDownloadedGroup = document.getElementById('courseDownloadedGroup');
+    this.courseDownloadedToggle = document.getElementById('courseDownloadedToggle');
     this.courseNotesInput = document.getElementById('courseNotesInput');
     this.courseThumbnailInput = document.getElementById('courseThumbnailInput');
     this.courseCoverFileInput = document.getElementById('courseCoverFileInput');
@@ -1706,6 +1713,7 @@ class CourseVaultApp {
     if (this.courseSectionSelect) {
       this.courseSectionSelect.addEventListener('change', () => {
         this.populateCategoryDropdown(this.courseSectionSelect.value);
+        this.updateCourseDownloadedVisibility(this.courseSectionSelect.value);
       });
     }
 
@@ -2820,6 +2828,9 @@ class CourseVaultApp {
     const customThumbnail = this.courseThumbnailInput ? this.courseThumbnailInput.value.trim() : '';
     const statusRadio = this.courseForm.querySelector('input[name="courseStatus"]:checked');
     const status = statusRadio ? statusRadio.value : 'Want to Learn';
+    const isDownloaded = (sectionId !== 'tools' && this.courseDownloadedToggle)
+      ? Boolean(this.courseDownloadedToggle.checked)
+      : false;
     const editId = this.courseEditId.value;
 
     if (!title) {
@@ -2867,6 +2878,7 @@ class CourseVaultApp {
         course.category = category;
         course.status = status;
         course.notes = notes;
+        course.isDownloaded = isDownloaded;
         course.lectures = this.activeEditingLectures || course.lectures || [];
         this.showToast(`Updated "${title}"!`, 'success');
       }
@@ -2884,6 +2896,7 @@ class CourseVaultApp {
         category: category,
         status: status,
         notes: notes,
+        isDownloaded: isDownloaded,
         lectures: this.activeEditingLectures || [],
         createdAt: new Date().toISOString()
       };
@@ -2965,9 +2978,17 @@ class CourseVaultApp {
     this.closeDeleteModal();
   }
 
+  updateCourseDownloadedVisibility(sectionId) {
+    if (!this.courseDownloadedGroup) return;
+    const isTools = (sectionId || 'courses') === 'tools';
+    this.courseDownloadedGroup.classList.toggle('hidden', isTools);
+  }
+
   openCourseModal(editCourse = null) {
-    this.populateSectionDropdowns(editCourse ? editCourse.sectionId : this.activeSectionId);
-    this.populateCategoryDropdown();
+    const targetSectionId = editCourse ? (editCourse.sectionId || 'courses') : (this.activeSectionId || 'courses');
+    this.populateSectionDropdowns(targetSectionId);
+    this.populateCategoryDropdown(targetSectionId);
+    this.updateCourseDownloadedVisibility(targetSectionId);
     this.duplicateWarningAlert.classList.add('hidden');
 
     this.activeEditingCourseId = editCourse ? editCourse.id : null;
@@ -3016,6 +3037,9 @@ class CourseVaultApp {
 
       const radio = this.courseForm.querySelector(`input[name="courseStatus"][value="${editCourse.status}"]`);
       if (radio) radio.checked = true;
+      if (this.courseDownloadedToggle) {
+        this.courseDownloadedToggle.checked = Boolean(editCourse.isDownloaded);
+      }
     } else {
       this.courseModalTitle.textContent = 'Save Item to Vault';
       if (submitBtn) {
@@ -3027,6 +3051,7 @@ class CourseVaultApp {
       this.courseEditId.value = '';
       this.courseForm.reset();
       if (this.courseSectionSelect) this.courseSectionSelect.value = this.activeSectionId || 'courses';
+      if (this.courseDownloadedToggle) this.courseDownloadedToggle.checked = false;
       if (this.courseThumbnailInput) this.courseThumbnailInput.value = '';
       if (this.courseCoverFileInput) this.courseCoverFileInput.value = '';
       if (this.fileBadgeInfo) this.fileBadgeInfo.classList.add('hidden');
@@ -3956,12 +3981,22 @@ class CourseVaultApp {
       </div>
     `;
 
+    const downloadedBadgeHtml = course.isDownloaded === true
+      ? `<span class="card-downloaded-badge" title="Saved locally on your device">
+           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+           <span>Downloaded</span>
+         </span>`
+      : '';
+
     const gridContentHtml = `
       <div class="card-content">
         <div class="card-meta-row">
-          <span class="category-tag" style="--cat-color: ${catColor};">
-            # ${escapeHtml(course.category)}
-          </span>
+          <div class="card-meta-left">
+            <span class="category-tag" style="--cat-color: ${catColor};">
+              # ${escapeHtml(course.category)}
+            </span>
+            ${downloadedBadgeHtml}
+          </div>
           <span class="card-date">${dateFormatted}</span>
         </div>
 
@@ -4217,6 +4252,7 @@ class CourseVaultApp {
                 category: importedCourse.category || 'General',
                 status: ['Want to Learn', 'In Progress', 'Completed'].includes(importedCourse.status) ? importedCourse.status : 'Want to Learn',
                 notes: importedCourse.notes || '',
+                isDownloaded: Boolean(importedCourse.isDownloaded),
                 lectures: Array.isArray(importedCourse.lectures) ? importedCourse.lectures : [],
                 createdAt: importedCourse.createdAt || new Date().toISOString()
               });
